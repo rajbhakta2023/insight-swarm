@@ -2,6 +2,7 @@
 // Tools for reading/writing findings, connections, and reactions.
 
 import { FunctionTool } from '@google/adk';
+import { retainedEvidence } from '../../../benchmark/retained-evidence.js';
 import { logAndEmit } from '../../../domain/services/activity.js';
 import type { AgentId, ConnectionRelationship, Reference } from '../../../domain/types.js';
 import { schemas } from '../../tool-validator.js';
@@ -68,6 +69,7 @@ export function createKnowledgeTools(ctx: SwarmToolContext): FunctionTool[] {
 				'Write a new finding to the shared knowledge graph. Other agents will be notified and may react to it. Include references (URLs, article titles, data sources) to back up your finding — especially from web search results. IMPORTANT: Every number (data points, metrics, statistics) MUST come from a web search result or another finding. Never use numbers from memory.',
 			parameters: schemas.write_finding,
 			execute: safeExecute(async (input) => {
+				retainedEvidence()?.validateReferences(input.references);
 				if (ctx.shuttingDown || ctx.timedOut) {
 					return 'Error: Task is completing. Focus on voting on existing theses using vote_on_thesis, then call mark_round_ready.';
 				}

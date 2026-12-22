@@ -9,6 +9,7 @@ import type { KnowledgeGraphDB } from '../../domain/ports/knowledge-graph.js';
 import type { AgentId, AgentStatusType } from '../../domain/types.js';
 import { PERMISSIVE_SAFETY } from './safety.js';
 import type { AdkRunnerConfig } from './types.js';
+import { benchmarkGenerationConfig } from '../../benchmark/retained-evidence.js';
 
 /** Sleep for `ms` milliseconds, sending DB heartbeats every 15 s to keep the agent alive. */
 async function sleepWithHeartbeat(ms: number, db: KnowledgeGraphDB, agentId: AgentId): Promise<void> {
@@ -87,7 +88,7 @@ export class AdkRunner {
 			model,
 			instruction: systemPrompt,
 			tools,
-			generateContentConfig: { maxOutputTokens: 4096, safetySettings: PERMISSIVE_SAFETY },
+			generateContentConfig: { maxOutputTokens: 4096, safetySettings: PERMISSIVE_SAFETY, ...benchmarkGenerationConfig() },
 			beforeModelCallback: async () => {
 				turnCount++;
 				if (turnCount > maxTurnsPerRound) {

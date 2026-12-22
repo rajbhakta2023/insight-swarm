@@ -3,6 +3,7 @@
 // agent status, theses, and voting.
 
 import { FunctionTool } from '@google/adk';
+import { retainedEvidence } from '../../../benchmark/retained-evidence.js';
 import { logAndEmit } from '../../../domain/services/activity.js';
 import type { AgentId, EvidenceItem, Finding, ThesisVote } from '../../../domain/types.js';
 import { schemas } from '../../tool-validator.js';
@@ -108,6 +109,7 @@ export function createCollaborationTools(ctx: SwarmToolContext, onRoundReady: ()
 				"React to another agent's finding from your analytical perspective. Don't just agree — identify what's missing, what could go wrong, or what the finding overlooks. Challenge assumptions and add nuance. Optionally create a follow-up finding that qualifies, extends, or counters the original.",
 			parameters: schemas.react_to_finding,
 			execute: safeExecute(async (input) => {
+				if (retainedEvidence() && input.create_followup_finding) return 'Closed-evidence mode: react without creating a follow-up; use write_finding with original-source exact references for any new finding.';
 				if (ctx.timedOut) {
 					return 'Error: Agent timed out. Call mark_round_ready to finish this round.';
 				}

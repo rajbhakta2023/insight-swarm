@@ -8,6 +8,10 @@
 import { z } from 'zod';
 
 const intFromEnv = (defaultVal: number) => z.coerce.number().int().positive().default(defaultVal);
+export const boolFromEnv = (defaultVal: boolean) => z.preprocess(
+	(value) => value === 'true' || value === '1' ? true : value === 'false' || value === '0' ? false : value,
+	z.boolean().default(defaultVal),
+);
 
 const envSchema = z.object({
 	// ── Environment ──────────────────────────────────────────────────────────
@@ -30,10 +34,10 @@ const envSchema = z.object({
 	ADK_RUN_TIMEOUT_MS: intFromEnv(180000),
 
 	// ── Debug ────────────────────────────────────────────────────────────────
-	ADK_DEBUG: z.coerce.boolean().default(false),
+	ADK_DEBUG: boolFromEnv(false),
 
 	// ── Google Search (grounding) ────────────────────────────────────────
-	GOOGLE_SEARCH_ENABLED: z.coerce.boolean().default(true),
+	GOOGLE_SEARCH_ENABLED: boolFromEnv(true),
 	GOOGLE_SEARCH_MAX_PER_ROUND: intFromEnv(3),
 
 	// ── Swarm tuning ─────────────────────────────────────────────────────────

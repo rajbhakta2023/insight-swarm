@@ -4,6 +4,7 @@
 
 import { InMemorySessionService, LlmAgent, Runner } from '@google/adk';
 import { PERMISSIVE_SAFETY } from './safety.js';
+import { benchmarkGenerationConfig } from '../../benchmark/retained-evidence.js';
 
 interface AdkGenerateOptions {
 	model: string;
@@ -25,7 +26,7 @@ export async function adkGenerate(options: AdkGenerateOptions): Promise<string> 
 		model,
 		instruction: systemInstruction,
 		tools: [],
-		generateContentConfig: { maxOutputTokens, safetySettings: PERMISSIVE_SAFETY },
+		generateContentConfig: { maxOutputTokens, safetySettings: PERMISSIVE_SAFETY, ...benchmarkGenerationConfig() },
 	});
 
 	const sessionService = new InMemorySessionService();
