@@ -73,3 +73,5 @@ The upstream package references Vitest tests but does not declare that dependenc
 `tsconfig.benchmark.json` checks production code and the new Node test file while
 excluding those existing unresolved Vitest files. It does not claim the upstream
 Vitest suite has run.
+
+For an upstream-sized bounded run, add `--rounds 4 --turns 15 --findings 5 --reactions 8 --theses 8`. These maxima are validated before dispatch and pinned in the run binding; they do not raise the immutable provider ledger cap. Earlier short runs keep their original controls and receipts.

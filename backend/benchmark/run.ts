@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { ProviderGuard, sha256, type GuardConfig } from './provider-guard.js';
 
-const { values } = parseArgs({ options: { guard: { type: 'string' }, evidence: { type: 'string' }, output: { type: 'string' }, policy: { type: 'string' }, decision: { type: 'string' }, agents: { type: 'string', default: 'operational,market' }, 'skip-memo': { type: 'boolean', default: false } } });
+const { values } = parseArgs({ options: { guard: { type: 'string' }, evidence: { type: 'string' }, output: { type: 'string' }, policy: { type: 'string' }, decision: { type: 'string' }, agents: { type: 'string', default: 'operational,market' }, rounds: { type: 'string', default: '2' }, turns: { type: 'string', default: '6' }, findings: { type: 'string', default: '2' }, reactions: { type: 'string', default: '1' }, theses: { type: 'string', default: '2' }, 'skip-memo': { type: 'boolean', default: false } } });
 if (!values.guard || !values.evidence || !values.output || ![values.guard, values.evidence, values.output].every(isAbsolute)) throw new Error('Absolute --guard, --evidence and --output paths are required.');
 const repository = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const output = resolve(values.output);
@@ -17,6 +17,11 @@ if (Boolean(values.policy) !== Boolean(values.decision) || [values.policy, value
 const policy = values.policy ? JSON.parse(readFileSync(values.policy, 'utf8')) : null;
 const decision = values.decision ? JSON.parse(readFileSync(values.decision, 'utf8')) : null;
 const selectedAgents = values.agents!.split(',');
+const controls = { rounds: Number(values.rounds), turns: Number(values.turns), findings: Number(values.findings), reactions: Number(values.reactions), theses: Number(values.theses) };
+for (const [key, ceiling] of Object.entries({ rounds: 4, turns: 15, findings: 5, reactions: 8, theses: 8 })) {
+	const value = controls[key as keyof typeof controls];
+	if (!Number.isSafeInteger(value) || value < 1 || value > ceiling) throw new Error(`Invalid bounded ${key}`);
+}
 if (new Set(selectedAgents).size !== selectedAgents.length || selectedAgents.length < 2 || selectedAgents.length > 5
 	|| selectedAgents.some((agent) => !['operational', 'financial', 'legal', 'market', 'management'].includes(agent))) throw new Error('Select two to five unique built-in agents.');
 const runtimeFiles = (directory: string): string[] => readdirSync(directory, { withFileTypes: true }).flatMap((entry) => entry.isDirectory()
@@ -25,7 +30,7 @@ const runtime = Object.fromEntries(runtimeFiles(join(repository, 'backend')).sor
 const binding = { version: 1, mode: 'adapted_closed_evidence_swarm_benchmark', guardSha256: guard.manifestSha256,
 	evidenceManifestSha256: sha256(readFileSync(values.evidence, 'utf8')), runtimeSha256: sha256(JSON.stringify(runtime)), runtime,
 	policySha256: policy ? sha256(JSON.stringify(policy)) : null, decisionSha256: decision ? sha256(JSON.stringify(decision)) : null,
-	agents: selectedAgents, rounds: 2, maxTurnsPerPass: 6, memoRequested: !values['skip-memo'] };
+	agents: selectedAgents, rounds: controls.rounds, maxTurnsPerPass: controls.turns, controls, memoRequested: !values['skip-memo'] };
 const bindingPath = join(output, 'binding.json');
 if (existsSync(bindingPath)) {
 	if (JSON.stringify(JSON.parse(readFileSync(bindingPath, 'utf8'))) !== JSON.stringify(binding)) throw new Error('Benchmark inputs/runtime changed; use a new output directory under the same campaign ledger.');
@@ -44,9 +49,9 @@ delete process.env.GOOGLE_GENAI_USE_VERTEXAI;
 process.env.GEMINI_MODEL = guardConfig.generation.model;
 process.env.GOOGLE_SEARCH_ENABLED = 'false';
 process.env.ADK_DEBUG = 'false';
-process.env.MAX_ROUNDS = '2'; process.env.MAX_TURNS_PER_ROUND = '6';
-process.env.MAX_FINDINGS_PER_ROUND = '2'; process.env.MAX_REACTIONS_PER_ROUND = '1';
-process.env.MAX_THESES = '2'; process.env.THESIS_THRESHOLD = '2';
+process.env.MAX_ROUNDS = String(controls.rounds); process.env.MAX_TURNS_PER_ROUND = String(controls.turns);
+process.env.MAX_FINDINGS_PER_ROUND = String(controls.findings); process.env.MAX_REACTIONS_PER_ROUND = String(controls.reactions);
+process.env.MAX_THESES = String(controls.theses); process.env.THESIS_THRESHOLD = controls.theses > 2 ? '3' : '2';
 process.env.ADK_RUN_TIMEOUT_MS = '90000';
 const { createAppContainer } = await import('../infrastructure/bootstrap.js');
 const { startSwarmRun } = await import('../application/swarm-runner.js');
@@ -57,10 +62,10 @@ const container = await createAppContainer();
 container.embeddingService = new ChunkedEmbeddingService(container.embeddingService);
 const taskId = `benchmark_${binding.evidenceManifestSha256.slice(0, 12)}_${Date.now()}`;
 const prompt = `Analyze ${evidence.manifest.companyId} for a selected-company investment review using ONLY the retained sources as of ${evidence.manifest.asOf}. This is a comparative harness experiment, not an approval or a current company screen. Identify product/technical advantage, customer adoption and economics, capital-to-milestone reasoning, competitors, decisive unknowns and contrary evidence. Do not invent funding, valuation, customers or returns. Source index: ${evidence.index()}`;
-const instructions = `\nCLOSED RETAINED-EVIDENCE BENCHMARK OVERRIDE:\nNo live web search, market-memory facts or external tools. Start with read_review_context, source_index, search_sources and read_source. Apply the supplied research decision and instrument-specific criteria; missing evidence remains unknown, not a failure or approval. Original URLs/quotes are evidence; peer findings are interpretations. Every write_finding must include references [{url,title,snippet}] with an EXACT source quote. Keep factual assertions, explicitly qualified inference and unknowns distinct. A quotation match does not prove entailment. Do not invent numerical data to satisfy a finding template. React without create_followup_finding; new findings must use write_finding with source citations. Disagree when evidence warrants it, and retain decisive caveats. Focus on two useful, nonrepetitive findings per round, connections and one testable thesis. Call mark_round_ready after your work. Existing dates are historical, never refreshed by this run.\n`;
-const agents = buildAgentConfigs(binding.agents, guardConfig.generation.model, 6).map((agent) => ({ ...agent,
+const instructions = `\nCLOSED RETAINED-EVIDENCE BENCHMARK OVERRIDE:\nNo live web search, market-memory facts or external tools. Start with read_review_context, source_index, search_sources and read_source. Apply the supplied research decision and instrument-specific criteria; missing evidence remains unknown, not a failure or approval. Original URLs/quotes are evidence; peer findings are interpretations. Every write_finding must include references [{url,title,snippet}] with an EXACT source quote. Keep factual assertions, explicitly qualified inference and unknowns distinct. A quotation match does not prove entailment. Do not invent numerical data to satisfy a finding template. React without create_followup_finding; new findings must use write_finding with source citations. Disagree when evidence warrants it, and retain decisive caveats. Focus on up to ${controls.findings} useful, nonrepetitive findings per round, connections and one testable thesis. Call mark_round_ready after your work. Existing dates are historical, never refreshed by this run.\n`;
+const agents = buildAgentConfigs(binding.agents, guardConfig.generation.model, controls.turns).map((agent) => ({ ...agent,
 	systemPrompt: agent.systemPrompt.replace(/- Start each round with web_search[^\n]*/, '- Start each round by reading retained original sources.').replace(/- Every finding needs at least one specific data point[^\n]*/, '- Each finding needs a specific sourced observation; unknown numeric data must remain unknown.') + instructions,
-	maxRounds: 2, thesisThreshold: 2 }));
+	maxRounds: controls.rounds, thesisThreshold: controls.theses > 2 ? 3 : 2 }));
 const save = (name: string, value: unknown) => writeFileSync(join(output, name), typeof value === 'string' ? value : `${JSON.stringify(value, null, 2)}\n`, { flag: 'wx', mode: 0o600 });
 try {
 	const task = await startSwarmRun(container, taskId, prompt, { agentConfigs: agents });
